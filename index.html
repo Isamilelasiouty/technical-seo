@@ -1,0 +1,1793 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>دليل CSR · SSR · SSG · Pagination</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* ── TOKENS ──────────────────────────────────────────────── */
+:root {
+  --bg:        #0d1117;
+  --bg-2:      #161b22;
+  --bg-3:      #1c2128;
+  --bg-card:   #21262d;
+  --border:    #30363d;
+  --border-2:  #484f58;
+
+  --text:      #e6edf3;
+  --text-2:    #8b949e;
+  --text-3:    #6e7681;
+
+  --csr:       #3b82f6;
+  --csr-dim:   #1d4ed820;
+  --csr-glow:  #3b82f640;
+  --ssr:       #10b981;
+  --ssr-dim:   #065f4620;
+  --ssr-glow:  #10b98140;
+  --ssg:       #f59e0b;
+  --ssg-dim:   #78350f20;
+  --ssg-glow:  #f59e0b40;
+  --pag:       #a855f7;
+  --pag-dim:   #581c8720;
+  --pag-glow:  #a855f740;
+
+  --ok:        #22c55e;
+  --bad:       #ef4444;
+  --warn:      #f59e0b;
+
+  --radius:    12px;
+  --radius-sm: 8px;
+  --font:      'Cairo', system-ui, sans-serif;
+  --mono:      'JetBrains Mono', monospace;
+}
+
+/* ── RESET ───────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.7;
+  font-size: 15px;
+  overflow-x: hidden;
+}
+
+/* ── SCROLLBAR ───────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-2); }
+::-webkit-scrollbar-thumb { background: var(--border-2); border-radius: 3px; }
+
+/* ── LAYOUT ──────────────────────────────────────────────── */
+.container { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+/* ── HERO ─────────────────────────────────────────────────── */
+.hero {
+  position: relative;
+  padding: 80px 0 64px;
+  text-align: center;
+  overflow: hidden;
+}
+.hero-noise {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse 70% 60% at 20% 40%, #3b82f615 0%, transparent 60%),
+    radial-gradient(ellipse 60% 50% at 80% 60%, #a855f712 0%, transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 10%, #10b98110 0%, transparent 50%);
+  pointer-events: none;
+}
+.hero-badges {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 28px;
+}
+.badge {
+  padding: 5px 16px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  border: 1px solid;
+}
+.badge-csr { color: var(--csr); border-color: var(--csr); background: var(--csr-dim); }
+.badge-ssr { color: var(--ssr); border-color: var(--ssr); background: var(--ssr-dim); }
+.badge-ssg { color: var(--ssg); border-color: var(--ssg); background: var(--ssg-dim); }
+.badge-pag { color: var(--pag); border-color: var(--pag); background: var(--pag-dim); }
+
+.hero h1 {
+  font-size: clamp(32px, 6vw, 60px);
+  font-weight: 900;
+  line-height: 1.2;
+  margin-bottom: 20px;
+  background: linear-gradient(135deg, #e6edf3 0%, #8b949e 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.hero-sub {
+  font-size: 17px;
+  color: var(--text-2);
+  max-width: 560px;
+  margin: 0 auto 40px;
+}
+.hero-stats {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  flex-wrap: wrap;
+}
+.stat { text-align: center; }
+.stat-num { font-size: 28px; font-weight: 900; }
+.stat-lbl { font-size: 12px; color: var(--text-3); }
+
+/* ── NAV ──────────────────────────────────────────────────── */
+.sticky-nav {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(13,17,23,.92);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  padding: 0;
+}
+.nav-inner {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nav-inner::-webkit-scrollbar { display: none; }
+.nav-link {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: all .2s;
+  border: 1px solid transparent;
+}
+.nav-link:hover { color: var(--text); background: var(--bg-3); }
+.nav-link.csr:hover { color: var(--csr); border-color: var(--csr-dim); }
+.nav-link.ssr:hover { color: var(--ssr); border-color: var(--ssr-dim); }
+.nav-link.ssg:hover { color: var(--ssg); border-color: var(--ssg-dim); }
+.nav-link.pag:hover { color: var(--pag); border-color: var(--pag-dim); }
+.nav-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+/* ── SECTION ──────────────────────────────────────────────── */
+.section { padding: 72px 0; border-bottom: 1px solid var(--border); }
+.section:last-child { border-bottom: none; }
+
+.section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  margin-bottom: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid;
+}
+.section-label.csr { color: var(--csr); border-color: var(--csr); background: var(--csr-dim); }
+.section-label.ssr { color: var(--ssr); border-color: var(--ssr); background: var(--ssr-dim); }
+.section-label.ssg { color: var(--ssg); border-color: var(--ssg); background: var(--ssg-dim); }
+.section-label.pag { color: var(--pag); border-color: var(--pag); background: var(--pag-dim); }
+.section-label.neutral { color: var(--text-2); border-color: var(--border); background: var(--bg-3); }
+
+.section-title {
+  font-size: clamp(24px, 4vw, 38px);
+  font-weight: 900;
+  line-height: 1.25;
+  margin-bottom: 10px;
+}
+.section-desc {
+  font-size: 16px;
+  color: var(--text-2);
+  max-width: 660px;
+  margin-bottom: 40px;
+}
+
+/* ── CARDS ────────────────────────────────────────────────── */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  transition: border-color .2s, box-shadow .2s;
+}
+.card:hover { border-color: var(--border-2); }
+.card.glow-csr:hover { border-color: var(--csr); box-shadow: 0 0 24px var(--csr-glow); }
+.card.glow-ssr:hover { border-color: var(--ssr); box-shadow: 0 0 24px var(--ssr-glow); }
+.card.glow-ssg:hover { border-color: var(--ssg); box-shadow: 0 0 24px var(--ssg-glow); }
+.card.glow-pag:hover { border-color: var(--pag); box-shadow: 0 0 24px var(--pag-glow); }
+
+.card-icon {
+  width: 44px; height: 44px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  margin-bottom: 16px;
+}
+.card-title {
+  font-size: 16px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.card-text { font-size: 14px; color: var(--text-2); line-height: 1.7; }
+
+/* ── COMPARISON TABLE ─────────────────────────────────────── */
+.compare-wrap { overflow-x: auto; border-radius: var(--radius); border: 1px solid var(--border); }
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.compare-table th, .compare-table td {
+  padding: 14px 18px;
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.compare-table th:first-child,
+.compare-table td:first-child { text-align: right; white-space: normal; font-weight: 600; }
+.compare-table thead th { background: var(--bg-3); font-weight: 700; font-size: 13px; }
+.compare-table tbody tr:nth-child(even) { background: var(--bg-2); }
+.compare-table tbody tr:hover { background: var(--bg-3); }
+.compare-table tbody tr:last-child td { border-bottom: none; }
+.th-csr { color: var(--csr) !important; }
+.th-ssr { color: var(--ssr) !important; }
+.th-ssg { color: var(--ssg) !important; }
+
+.tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.tag-ok  { background: #16a34a20; color: var(--ok); border: 1px solid #16a34a40; }
+.tag-bad { background: #dc262620; color: var(--bad); border: 1px solid #dc262640; }
+.tag-mid { background: #f59e0b20; color: var(--warn); border: 1px solid #f59e0b40; }
+
+/* ── FLOW STEPS ───────────────────────────────────────────── */
+.flow-steps {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  overflow-x: auto;
+  padding: 8px 0 16px;
+  scrollbar-width: none;
+}
+.flow-steps::-webkit-scrollbar { display: none; }
+.flow-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 110px;
+}
+.flow-num {
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.flow-label { font-size: 12px; font-weight: 600; text-align: center; line-height: 1.4; }
+.flow-sub { font-size: 11px; color: var(--text-3); text-align: center; }
+.flow-arrow {
+  color: var(--border-2);
+  font-size: 22px;
+  flex-shrink: 0;
+  margin: 0 -4px;
+  padding-bottom: 28px;
+}
+
+/* ── TIMELINE BAR ─────────────────────────────────────────── */
+.timeline-bar {
+  display: flex;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  height: 48px;
+  margin: 16px 0;
+}
+.tl-seg {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 8px;
+  transition: filter .2s;
+}
+.tl-seg:hover { filter: brightness(1.2); }
+.tl-label { color: #fff; font-weight: 700; font-size: 12px; }
+.tl-time  { color: rgba(255,255,255,.65); font-size: 10px; }
+
+/* ── PROBLEM / SOLUTION ───────────────────────────────────── */
+.prob-sol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.prob-side, .sol-side {
+  padding: 20px 22px;
+}
+.prob-side { background: #1e0a0a; border-left: 1px solid var(--border); }
+.sol-side  { background: #0a1e0f; }
+.prob-head { font-size: 12px; font-weight: 700; color: var(--bad); margin-bottom: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.sol-head  { font-size: 12px; font-weight: 700; color: var(--ok);  margin-bottom: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.prob-item, .sol-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 9px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.prob-item { color: #fca5a5; }
+.sol-item  { color: #86efac; }
+.prob-item .icon { color: var(--bad); flex-shrink: 0; margin-top: 2px; }
+.sol-item  .icon { color: var(--ok);  flex-shrink: 0; margin-top: 2px; }
+
+/* ── PROS CONS GRID ───────────────────────────────────────── */
+.pros-cons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.pros-col, .cons-col { padding: 22px 24px; }
+.pros-col { background: #0d1a10; border-left: 1px solid var(--border); }
+.cons-col { background: #1a0d0d; }
+.col-head {
+  font-size: 13px;
+  font-weight: 800;
+  margin-bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pros-col .col-head { color: var(--ok); }
+.cons-col .col-head { color: var(--bad); }
+.col-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.pros-col .col-item { color: #bbf7d0; }
+.cons-col .col-item { color: #fecaca; }
+.pros-col .icon { color: var(--ok); flex-shrink: 0; margin-top: 2px; }
+.cons-col .icon { color: var(--bad); flex-shrink: 0; margin-top: 2px; }
+
+/* ── INFO BOX ─────────────────────────────────────────────── */
+.info-box {
+  padding: 20px 22px;
+  border-radius: var(--radius);
+  border: 1px solid;
+  margin: 20px 0;
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+.info-box.blue  { background: #0f1f3d; border-color: #1d4ed860; color: #bfdbfe; }
+.info-box.green { background: #0a1e0f; border-color: #16a34a60; color: #bbf7d0; }
+.info-box.amber { background: #1c1000; border-color: #b4530060; color: #fde68a; }
+.info-box.purple{ background: #180a2a; border-color: #7c3aed60; color: #e9d5ff; }
+.info-box strong { font-weight: 700; }
+
+/* ── CODE BLOCK ───────────────────────────────────────────── */
+.code-block {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 18px 20px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-x: auto;
+  color: #e2e8f0;
+  margin: 12px 0;
+  direction: ltr;
+  text-align: left;
+}
+.code-block .k { color: #c792ea; }
+.code-block .s { color: #c3e88d; }
+.code-block .c { color: #546e7a; font-style: italic; }
+.code-block .n { color: #82aaff; }
+.code-block .v { color: #f78c6c; }
+
+/* ── SECTION HEADER BAR ───────────────────────────────────── */
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 28px;
+  border-radius: var(--radius);
+  margin-bottom: 36px;
+  position: relative;
+  overflow: hidden;
+}
+.section-header::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  opacity: .06;
+  background: radial-gradient(ellipse at 80% 50%, currentColor, transparent 70%);
+}
+.sh-icon {
+  font-size: 32px;
+  flex-shrink: 0;
+}
+.sh-body {}
+.sh-title { font-size: 22px; font-weight: 900; line-height: 1.2; }
+.sh-sub   { font-size: 13px; margin-top: 4px; opacity: .7; }
+.sh-csr   { background: linear-gradient(135deg, #0f1f3d, #1a3060); border: 1px solid #3b82f650; color: var(--csr); }
+.sh-ssr   { background: linear-gradient(135deg, #052e1c, #0a4a2a); border: 1px solid #10b98150; color: var(--ssr); }
+.sh-ssg   { background: linear-gradient(135deg, #1c1000, #2d1c00); border: 1px solid #f59e0b50; color: var(--ssg); }
+.sh-pag   { background: linear-gradient(135deg, #180a2a, #280f40); border: 1px solid #a855f750; color: var(--pag); }
+.sh-dark  { background: var(--bg-3); border: 1px solid var(--border); color: var(--text); }
+
+/* ── WHEN TO USE ──────────────────────────────────────────── */
+.use-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.use-item {
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 500;
+}
+
+/* ── PROBLEM BLOCK ────────────────────────────────────────── */
+.problem-block {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin: 20px 0;
+}
+.pb-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--bg-3);
+  border-bottom: 1px solid var(--border);
+  font-weight: 700;
+  font-size: 14px;
+}
+.pb-body { padding: 0; }
+.pb-detect {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  background: #1a0f00;
+}
+.pb-detect-title, .pb-fix-title {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.pb-detect-title { color: var(--warn); }
+.pb-fix-title    { color: var(--ok); }
+.pb-fix { padding: 16px 20px; background: #0a160f; }
+.pb-li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin-bottom: 7px;
+}
+.pb-detect .pb-li { color: #fcd34d; }
+.pb-fix    .pb-li { color: #86efac; }
+
+/* ── PAGINATION TYPES ─────────────────────────────────────── */
+.pag-type-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 28px;
+}
+.ptc-header {
+  padding: 16px 22px;
+  font-weight: 800;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.ptc-body { padding: 22px; }
+.ptc-body .desc { font-size: 14.5px; color: var(--text-2); margin-bottom: 20px; line-height: 1.7; }
+
+/* ── DECISION TABLE ───────────────────────────────────────── */
+.decision-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.decision-table th, .decision-table td {
+  padding: 13px 18px;
+  text-align: right;
+  border-bottom: 1px solid var(--border);
+}
+.decision-table thead th {
+  background: var(--bg-3);
+  font-weight: 700;
+  color: var(--text-2);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.decision-table tbody tr:hover { background: var(--bg-3); }
+.decision-table tbody tr:last-child td { border-bottom: none; }
+
+/* ── ISR HIGHLIGHT ────────────────────────────────────────── */
+.isr-box {
+  background: linear-gradient(135deg, #1c1000, #0a1e0f);
+  border: 1px solid #f59e0b40;
+  border-radius: var(--radius);
+  padding: 28px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 20px;
+  align-items: start;
+}
+.isr-icon { font-size: 42px; }
+.isr-title { font-size: 18px; font-weight: 900; color: var(--ssg); margin-bottom: 8px; }
+.isr-desc  { font-size: 14px; color: var(--text-2); line-height: 1.7; }
+
+/* ── SUMMARY CARDS ────────────────────────────────────────── */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.sum-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px;
+  text-align: center;
+  transition: all .25s;
+  cursor: default;
+}
+.sum-card:hover { transform: translateY(-4px); }
+.sum-card.c { border-color: var(--csr); background: var(--csr-dim); }
+.sum-card.s { border-color: var(--ssr); background: var(--ssr-dim); }
+.sum-card.g { border-color: var(--ssg); background: var(--ssg-dim); }
+.sum-card.p { border-color: var(--pag); background: var(--pag-dim); }
+.sc-type  { font-size: 26px; font-weight: 900; margin-bottom: 4px; }
+.sc-name  { font-size: 11px; color: var(--text-3); margin-bottom: 14px; font-weight: 600; }
+.sc-best  { font-size: 12px; color: var(--text-2); }
+.sc-best strong { display: block; color: var(--text); font-weight: 700; margin-bottom: 4px; font-size: 13px; }
+.sum-card.c .sc-type { color: var(--csr); }
+.sum-card.s .sc-type { color: var(--ssr); }
+.sum-card.g .sc-type { color: var(--ssg); }
+.sum-card.p .sc-type { color: var(--pag); }
+
+/* ── FOOTER ───────────────────────────────────────────────── */
+.footer {
+  background: var(--bg-2);
+  border-top: 1px solid var(--border);
+  padding: 48px 0;
+  text-align: center;
+}
+.footer p { color: var(--text-3); font-size: 13px; margin-bottom: 4px; }
+
+/* ── UTIL ─────────────────────────────────────────────────── */
+h2.sub { font-size: 20px; font-weight: 800; margin: 36px 0 14px; }
+h3.sub { font-size: 17px; font-weight: 700; margin: 28px 0 10px; color: var(--text-2); }
+p.body { font-size: 15px; color: var(--text-2); line-height: 1.8; margin-bottom: 16px; }
+.mt-sm { margin-top: 12px; }
+.mt-md { margin-top: 24px; }
+.mt-lg { margin-top: 40px; }
+.mb-sm { margin-bottom: 12px; }
+.mb-md { margin-bottom: 24px; }
+.divider { border: none; border-top: 1px solid var(--border); margin: 40px 0; }
+.text-csr { color: var(--csr); }
+.text-ssr { color: var(--ssr); }
+.text-ssg { color: var(--ssg); }
+.text-pag { color: var(--pag); }
+
+/* ── RESPONSIVE ───────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .grid-2, .grid-3, .grid-4, .summary-grid, .use-grid { grid-template-columns: 1fr; }
+  .pros-cons, .prob-sol { grid-template-columns: 1fr; }
+  .prob-side { border-left: none; border-top: 1px solid var(--border); }
+  .section-header { flex-direction: column; text-align: center; padding: 20px; }
+  .isr-box { grid-template-columns: 1fr; text-align: center; }
+  .flow-steps { gap: 2px; }
+  .flow-arrow { font-size: 16px; }
+  .flow-step { min-width: 80px; }
+  .flow-label { font-size: 10px; }
+}
+
+@media (max-width: 480px) {
+  .timeline-bar { flex-direction: column; height: auto; }
+  .tl-seg { padding: 8px; width: 100%; }
+}
+</style>
+</head>
+<body>
+
+<!-- HERO ──────────────────────────────────────────────────── -->
+<section class="hero">
+  <div class="hero-noise"></div>
+  <div class="container">
+    <div class="hero-badges">
+      <span class="badge badge-csr">Client-Side Rendering</span>
+      <span class="badge badge-ssr">Server-Side Rendering</span>
+      <span class="badge badge-ssg">Static Site Generation</span>
+      <span class="badge badge-pag">Pagination</span>
+    </div>
+    <h1>دليل شامل لاستراتيجيات<br>عرض صفحات الويب</h1>
+    <p class="hero-sub">كل ما تحتاج معرفته عن CSR و SSR و SSG وأنواع Pagination — مع المشاكل الشائعة وطرق حلها خطوة بخطوة</p>
+    <div class="hero-stats">
+      <div class="stat"><div class="stat-num text-csr">3</div><div class="stat-lbl">طرق رندرينج</div></div>
+      <div class="stat"><div class="stat-num text-pag">3</div><div class="stat-lbl">أنواع Pagination</div></div>
+      <div class="stat"><div class="stat-num text-ssr">9+</div><div class="stat-lbl">مشكلة شائعة + حلها</div></div>
+      <div class="stat"><div class="stat-num text-ssg">100%</div><div class="stat-lbl">محتوى عملي</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- NAV ───────────────────────────────────────────────────── -->
+<nav class="sticky-nav">
+  <div class="nav-inner">
+    <a href="#compare" class="nav-link neutral">
+      <span class="nav-dot" style="background:#8b949e"></span>مقارنة شاملة
+    </a>
+    <a href="#csr" class="nav-link csr">
+      <span class="nav-dot" style="background:var(--csr)"></span>CSR
+    </a>
+    <a href="#ssr" class="nav-link ssr">
+      <span class="nav-dot" style="background:var(--ssr)"></span>SSR
+    </a>
+    <a href="#ssg" class="nav-link ssg">
+      <span class="nav-dot" style="background:var(--ssg)"></span>SSG
+    </a>
+    <a href="#pagination" class="nav-link pag">
+      <span class="nav-dot" style="background:var(--pag)"></span>Pagination
+    </a>
+    <a href="#decision" class="nav-link neutral">
+      <span class="nav-dot" style="background:#8b949e"></span>دليل الاختيار
+    </a>
+  </div>
+</nav>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- SECTION 0 — COMPARE                                     -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section class="section" id="compare">
+  <div class="container">
+    <span class="section-label neutral">نقطة البداية</span>
+    <h2 class="section-title">مقارنة شاملة: CSR vs SSR vs SSG</h2>
+    <p class="section-desc">الجدول ده بيلخص الفروق الجوهرية بين الطرق الثلاث. اقراه الأول، وبعدين اتعمق في كل قسم لوحده.</p>
+
+    <div class="compare-wrap">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>الخاصية</th>
+            <th class="th-csr">CSR</th>
+            <th class="th-ssr">SSR</th>
+            <th class="th-ssg">SSG</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>متى بيتم البناء؟</td>
+            <td>في المتصفح (بعد التحميل)</td>
+            <td>السيرفر (كل طلب)</td>
+            <td>Build Time (مرة واحدة)</td>
+          </tr>
+          <tr>
+            <td>SEO</td>
+            <td><span class="tag tag-bad">✗ ضعيف</span></td>
+            <td><span class="tag tag-ok">✓ ممتاز</span></td>
+            <td><span class="tag tag-ok">✓ ممتاز</span></td>
+          </tr>
+          <tr>
+            <td>سرعة أول تحميل (LCP)</td>
+            <td><span class="tag tag-bad">✗ بطيء</span></td>
+            <td><span class="tag tag-mid">متوسط</span></td>
+            <td><span class="tag tag-ok">✓ سريع جداً</span></td>
+          </tr>
+          <tr>
+            <td>TTFB (Time to First Byte)</td>
+            <td><span class="tag tag-bad">✗ بطيء</span></td>
+            <td><span class="tag tag-mid">متوسط</span></td>
+            <td><span class="tag tag-ok">✓ فوري</span></td>
+          </tr>
+          <tr>
+            <td>بيانات ديناميكية</td>
+            <td><span class="tag tag-ok">✓ ممتاز</span></td>
+            <td><span class="tag tag-ok">✓ ممتاز</span></td>
+            <td><span class="tag tag-bad">✗ محدود</span></td>
+          </tr>
+          <tr>
+            <td>ضغط السيرفر</td>
+            <td><span class="tag tag-ok">✓ منخفض</span></td>
+            <td><span class="tag tag-bad">✗ مرتفع</span></td>
+            <td><span class="tag tag-ok">✓ منعدم</span></td>
+          </tr>
+          <tr>
+            <td>تكلفة الاستضافة</td>
+            <td><span class="tag tag-mid">متوسط</span></td>
+            <td><span class="tag tag-bad">مرتفع</span></td>
+            <td><span class="tag tag-ok">✓ زهيد</span></td>
+          </tr>
+          <tr>
+            <td>Core Web Vitals</td>
+            <td><span class="tag tag-bad">✗ سيء</span></td>
+            <td><span class="tag tag-mid">جيد</span></td>
+            <td><span class="tag tag-ok">✓ ممتاز</span></td>
+          </tr>
+          <tr>
+            <td>Caching</td>
+            <td>Client-side فقط</td>
+            <td>يحتاج إعداد Cache</td>
+            <td><span class="tag tag-ok">✓ CDN تلقائي</span></td>
+          </tr>
+          <tr>
+            <td>أمثلة Frameworks</td>
+            <td>React SPA / Vue SPA</td>
+            <td>Next.js / Nuxt.js</td>
+            <td>Next.js / Gatsby / Astro</td>
+          </tr>
+          <tr>
+            <td>الأنسب لـ</td>
+            <td>Dashboard / SaaS Apps</td>
+            <td>متجر / أخبار / حجوزات</td>
+            <td>Blog / Docs / Landing Page</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="info-box blue mt-md">
+      <strong>💡 ملاحظة مهمة:</strong> معظم المشاريع الحديثة بتستخدم Hybrid Approach — SSG للصفحات الثابتة، SSR للصفحات الديناميكية المهمة للسيو، وCSR للأجزاء الشخصية بعد Login. Next.js بيسمح بالثلاثة في نفس المشروع.
+    </div>
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- SECTION 1 — CSR                                         -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section class="section" id="csr">
+  <div class="container">
+
+    <div class="section-header sh-csr">
+      <div class="sh-icon">🔵</div>
+      <div class="sh-body">
+        <div class="sh-title">القسم الأول: CSR — Client-Side Rendering</div>
+        <div class="sh-sub">العرض داخل المتصفح — متى يصلح؟ وما هي عيوبه؟</div>
+      </div>
+    </div>
+
+    <h2 class="sub">ما هو CSR؟</h2>
+    <p class="body">CSR هو أسلوب بناء صفحات الويب اللي بيعتمد على إن السيرفر يبعت ملف HTML شبه فاضي، والـ JavaScript هي المسؤولة عن جلب البيانات وبناء المحتوى كامل داخل متصفح المستخدم. ده الأسلوب الافتراضي في React وVue وAngular لما بتعملهم من غير أي إعداد إضافي.</p>
+    <p class="body">المستخدم بيستقبل صفحة HTML فاضية تقريباً تحتوي على تاج <code style="font-family:var(--mono);background:var(--bg-3);padding:2px 6px;border-radius:4px;font-size:13px">&lt;div id="root"&gt;&lt;/div&gt;</code> بس، والـ JavaScript bundle هو اللي بيبني كل حاجة بعد كده.</p>
+
+    <h2 class="sub">خطوات عمل CSR بالترتيب</h2>
+    <div class="flow-steps">
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--csr-dim);color:var(--csr);border:2px solid var(--csr)40">1</div>
+        <div class="flow-label">المستخدم يطلب URL</div>
+        <div class="flow-sub">Browser Request</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--csr-dim);color:var(--csr);border:2px solid var(--csr)40">2</div>
+        <div class="flow-label">السيرفر يبعت HTML فاضي</div>
+        <div class="flow-sub">Empty shell</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--csr-dim);color:var(--csr);border:2px solid var(--csr)40">3</div>
+        <div class="flow-label">المتصفح يحمّل JS Bundle</div>
+        <div class="flow-sub">500KB - 2MB</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--csr-dim);color:var(--csr);border:2px solid var(--csr)40">4</div>
+        <div class="flow-label">JS يطلب البيانات من API</div>
+        <div class="flow-sub">fetch / axios</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--csr-dim);color:var(--csr);border:2px solid var(--csr)40">5</div>
+        <div class="flow-label">React يبني المحتوى</div>
+        <div class="flow-sub">DOM Rendering</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:#16a34a20;color:var(--ok);border:2px solid #16a34a40">✓</div>
+        <div class="flow-label">الصفحة تظهر كاملة</div>
+        <div class="flow-sub">3-5 ثواني</div>
+      </div>
+    </div>
+
+    <h2 class="sub">خط الزمن — CSR</h2>
+    <div class="timeline-bar">
+      <div class="tl-seg" style="background:#7f1d1d;flex:1"><span class="tl-label">صفحة بيضاء</span><span class="tl-time">0 — 0.5s</span></div>
+      <div class="tl-seg" style="background:#92400e;flex:2"><span class="tl-label">تحميل JS Bundle</span><span class="tl-time">0.5s — 2s</span></div>
+      <div class="tl-seg" style="background:#78350f;flex:2"><span class="tl-label">جلب البيانات من API</span><span class="tl-time">2s — 3.5s</span></div>
+      <div class="tl-seg" style="background:#14532d;flex:2"><span class="tl-label">محتوى كامل ✓</span><span class="tl-time">3.5s+</span></div>
+    </div>
+
+    <h2 class="sub">المميزات والعيوب</h2>
+    <div class="pros-cons">
+      <div class="cons-col">
+        <div class="col-head">❌ العيوب</div>
+        <div class="col-item"><span class="icon">✗</span>SEO ضعيف — Google ممكن ميقراش المحتوى</div>
+        <div class="col-item"><span class="icon">✗</span>White Screen في بداية التحميل</div>
+        <div class="col-item"><span class="icon">✗</span>LCP عالي يضر Core Web Vitals</div>
+        <div class="col-item"><span class="icon">✗</span>بطيء على الأجهزة الضعيفة وشبكة 3G</div>
+        <div class="col-item"><span class="icon">✗</span>JS Bundle كبير بياخد وقت للتحميل</div>
+        <div class="col-item"><span class="icon">✗</span>مش مناسب للمحتوى العام القابل للفهرسة</div>
+      </div>
+      <div class="pros-col">
+        <div class="col-head">✅ المميزات</div>
+        <div class="col-item"><span class="icon">✓</span>تفاعل فوري بعد التحميل الأولي</div>
+        <div class="col-item"><span class="icon">✓</span>تجربة مستخدم سلسة كالـ Native App</div>
+        <div class="col-item"><span class="icon">✓</span>ضغط منخفض جداً على السيرفر</div>
+        <div class="col-item"><span class="icon">✓</span>مناسب للمحتوى الشخصي بعد Login</div>
+        <div class="col-item"><span class="icon">✓</span>بنية SPA مرنة للتطوير</div>
+        <div class="col-item"><span class="icon">✓</span>Real-time updates سهلة</div>
+      </div>
+    </div>
+
+    <hr class="divider">
+    <h2 class="sub">المشاكل الشائعة في CSR — كيف تكتشفها وتحلها</h2>
+
+    <!-- Problem 1 -->
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">⚪</span>
+        <span>المشكلة الأولى: White Screen — الصفحة البيضاء</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>افتح DevTools → عطّل JavaScript → الصفحة تفضل فاضية خالص</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>PageSpeed Insights يظهر LCP أكتر من 4 ثواني</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>Google Search Console يظهر صفحات "مكتشفة لكن مش مفهرسة"</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>معدل الارتداد (Bounce Rate) عالي جداً</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استخدام <strong>Skeleton Loaders</strong> بدل الصفحة البيضاء — تحسين تجربة الانتظار</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>Code Splitting</strong> وـ Lazy Loading — حمّل الـ JS اللي محتاجه بس</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>انتقل لـ <strong>SSR أو SSG</strong> للصفحات العامة المهمة للسيو</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استخدام <strong>Dynamic Rendering</strong> — SSR للبوتات وCSR للمستخدمين</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Problem 2 -->
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">🔍</span>
+        <span>المشكلة التانية: SEO ضعيف في CSR</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>اعمل View Source على الصفحة — لو لقيت HTML فاضي بدون محتوى = مشكلة CSR</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>ادخل على <code style="font-family:var(--mono);font-size:12px">site:موقعك.com</code> في Google — لو الصفحات مش ظاهرة</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>GSC يظهر "Crawled - currently not indexed" كتير</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>استخدم Screaming Frog — الصفحات بتظهر بدون Title أو Description</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>التحول لـ <strong>Next.js</strong> مع SSR أو SSG للصفحات المهمة</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استخدام <strong>React Helmet</strong> أو Next.js Head للـ Meta Tags</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>Pre-rendering</strong> بـ Prerender.io أو Rendertron للبوتات</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>تأكد إن الـ <strong>Sitemap.xml</strong> فيه كل الصفحات وـ robots.txt صح</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Problem 3 -->
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">📦</span>
+        <span>المشكلة التالتة: Bundle Size كبير</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>DevTools → Network → فلتر JS — شوف حجم الـ bundle</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>استخدم <strong>webpack-bundle-analyzer</strong> لتحليل حجم كل مكتبة</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>PageSpeed يكسّر علشان "Reduce unused JavaScript"</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>Bundle أكبر من 250KB = مشكلة يجب حلها</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>Tree Shaking</strong> — Webpack وVite بيشيلوا الكود الغير مستخدم تلقائياً</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>Dynamic Import</strong>: <code style="font-family:var(--mono);font-size:12px">import('./Component')</code> للمكونات الكبيرة</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استبدال مكتبات ثقيلة بأخف (moment.js → day.js)</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>تفعيل <strong>Gzip / Brotli</strong> compression على السيرفر</div>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="sub">متى تختار CSR؟</h2>
+    <div class="use-grid">
+      <div class="use-item" style="background:var(--csr-dim);border:1px solid var(--csr)30">✓ Dashboard إداري</div>
+      <div class="use-item" style="background:var(--csr-dim);border:1px solid var(--csr)30">✓ SaaS Application</div>
+      <div class="use-item" style="background:var(--csr-dim);border:1px solid var(--csr)30">✓ Real-time Chat</div>
+      <div class="use-item" style="background:var(--csr-dim);border:1px solid var(--csr)30">✓ صفحات بعد Login</div>
+      <div class="use-item" style="background:var(--csr-dim);border:1px solid var(--csr)30">✓ Internal Tools للشركة</div>
+      <div class="use-item" style="background:var(--csr-dim);border:1px solid var(--csr)30">✓ Maps / Real-time Data</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- SECTION 2 — SSR                                         -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section class="section" id="ssr">
+  <div class="container">
+
+    <div class="section-header sh-ssr">
+      <div class="sh-icon">🟢</div>
+      <div class="sh-body">
+        <div class="sh-title">القسم التاني: SSR — Server-Side Rendering</div>
+        <div class="sh-sub">العرض على السيرفر — الحل الأمثل للسيو والبيانات الديناميكية</div>
+      </div>
+    </div>
+
+    <h2 class="sub">ما هو SSR؟</h2>
+    <p class="body">SSR هو أسلوب بناء الصفحات اللي بيحصل فيه إن السيرفر نفسه بييجي بالبيانات، يبني الـ HTML الكامل، ويبعته للمتصفح جاهز. كل مرة مستخدم بيطلب صفحة، السيرفر بيعيد البناء من الأول.</p>
+    <p class="body">بعد وصول الـ HTML، المتصفح بيحمّل الـ JS ويعمل عملية اسمها <strong style="color:var(--ssr)">Hydration</strong> — بيضيف التفاعلية للصفحة اللي HTML بتاعتها موجود بالفعل.</p>
+
+    <h2 class="sub">خطوات عمل SSR بالترتيب</h2>
+    <div class="flow-steps">
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">1</div>
+        <div class="flow-label">المستخدم يطلب URL</div>
+        <div class="flow-sub">Browser Request</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">2</div>
+        <div class="flow-label">السيرفر يستقبل الطلب</div>
+        <div class="flow-sub">Next.js / Nuxt</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">3</div>
+        <div class="flow-label">جلب البيانات من DB</div>
+        <div class="flow-sub">getServerSideProps</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">4</div>
+        <div class="flow-label">بناء HTML كامل</div>
+        <div class="flow-sub">على السيرفر</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">5</div>
+        <div class="flow-label">إرسال HTML للمتصفح</div>
+        <div class="flow-sub">HTML كامل جاهز</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">6</div>
+        <div class="flow-label">Hydration</div>
+        <div class="flow-sub">JS يضيف تفاعلية</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:#16a34a20;color:var(--ok);border:2px solid #16a34a40">✓</div>
+        <div class="flow-label">تفاعل كامل</div>
+        <div class="flow-sub">~2 ثانية</div>
+      </div>
+    </div>
+
+    <h2 class="sub">خط الزمن — SSR</h2>
+    <div class="timeline-bar">
+      <div class="tl-seg" style="background:#78350f;flex:1.5"><span class="tl-label">انتظار السيرفر</span><span class="tl-time">0 — 0.8s (TTFB)</span></div>
+      <div class="tl-seg" style="background:#064e3b;flex:1"><span class="tl-label">HTML كامل ✓</span><span class="tl-time">0.8s</span></div>
+      <div class="tl-seg" style="background:#065f46;flex:2"><span class="tl-label">تحميل JS + Hydration</span><span class="tl-time">0.8s — 2s</span></div>
+      <div class="tl-seg" style="background:#047857;flex:2"><span class="tl-label">تفاعل كامل ✓</span><span class="tl-time">2s+</span></div>
+    </div>
+
+    <h2 class="sub">الكود في Next.js</h2>
+    <div class="code-block">
+<span class="c">// pages/products.js — SSR مع Next.js</span>
+<span class="k">export async function</span> <span class="n">getServerSideProps</span>(context) {
+  <span class="c">// بيشتغل على السيرفر — كل مرة في طلب جديد</span>
+  <span class="k">const</span> { params, req } = context;
+  <span class="k">const</span> res = <span class="k">await</span> fetch(<span class="s">`https://api.example.com/products`</span>);
+  <span class="k">const</span> products = <span class="k">await</span> res.json();
+
+  <span class="k">return</span> {
+    props: { products },   <span class="c">// بيتبعت للـ Component</span>
+  };
+}
+
+<span class="k">export default function</span> <span class="n">Products</span>({ products }) {
+  <span class="k">return</span> (
+    &lt;ul&gt;{products.map(p =&gt; &lt;li key={p.id}&gt;{p.name}&lt;/li&gt;)}&lt;/ul&gt;
+  );
+}
+    </div>
+
+    <h2 class="sub">المميزات والعيوب</h2>
+    <div class="pros-cons">
+      <div class="cons-col">
+        <div class="col-head">❌ العيوب</div>
+        <div class="col-item"><span class="icon">✗</span>ضغط عالي على السيرفر — كل Request بيبني HTML جديد</div>
+        <div class="col-item"><span class="icon">✗</span>TTFB ممكن يتأخر لو السيرفر ببطء</div>
+        <div class="col-item"><span class="icon">✗</span>Hydration Mismatch errors</div>
+        <div class="col-item"><span class="icon">✗</span>محتاج سيرفر شغال دايماً (مش static)</div>
+        <div class="col-item"><span class="icon">✗</span>تكلفة استضافة أعلى من SSG</div>
+      </div>
+      <div class="pros-col">
+        <div class="col-head">✅ المميزات</div>
+        <div class="col-item"><span class="icon">✓</span>SEO ممتاز — HTML كامل من أول ثانية</div>
+        <div class="col-item"><span class="icon">✓</span>بيانات ديناميكية محدّثة مع كل طلب</div>
+        <div class="col-item"><span class="icon">✓</span>Meta Tags صح من أول لحظة</div>
+        <div class="col-item"><span class="icon">✓</span>مناسب للمتاجر والمواقع الإخبارية</div>
+        <div class="col-item"><span class="icon">✓</span>المستخدم يشوف محتوى فور وصول الـ HTML</div>
+      </div>
+    </div>
+
+    <hr class="divider">
+    <h2 class="sub">المشاكل الشائعة في SSR — كيف تكتشفها وتحلها</h2>
+
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">⏱️</span>
+        <span>المشكلة الأولى: TTFB عالي (Time to First Byte)</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>DevTools → Network → اضغط على الـ HTML request → شوف "Waiting (TTFB)"</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>PageSpeed يكسّر علشان "Server response time" أكتر من 600ms</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>GSC يظهر مشاكل في "Page Experience" للصفحات الديناميكية</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>المستخدمين بيشكوا من بطء في أول تحميل الصفحة</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>Redis Cache</strong> للبيانات المتكررة — متعملش DB query كل مرة</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Optimize DB Queries وإضافة <strong>Indexes</strong> على الـ columns المستخدمة في WHERE</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استخدام <strong>CDN edge caching</strong> للصفحات اللي مش بتتغير كتير</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>انتقل لـ <strong>getStaticProps + ISR</strong> لو الصفحة مش محتاجة تتجدد مع كل طلب</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">💥</span>
+        <span>المشكلة التانية: Hydration Mismatch</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>Error في Console: <code style="font-family:var(--mono);font-size:12px">Text content does not match server-rendered HTML</code></div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>الصفحة بتومض أو بتـ re-render بعد التحميل</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>محتوى بيظهر غلط لثانية ثم يتغير</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>Random IDs أو Timestamps مختلفة بين server و client</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>تجنب <code style="font-family:var(--mono);font-size:12px">Date.now()</code> و<code style="font-family:var(--mono);font-size:12px">Math.random()</code> في SSR render</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استخدام <code style="font-family:var(--mono);font-size:12px">useEffect</code> لأي حاجة client-only (window, localStorage)</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><code style="font-family:var(--mono);font-size:12px">suppressHydrationWarning</code> للعناصر اللي بتتغير (timestamps)</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Next.js <code style="font-family:var(--mono);font-size:12px">dynamic(import, {'{'} ssr: false {'}'})</code> للكمبوننتس client-only</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">🔴</span>
+        <span>المشكلة التالتة: Memory Leaks على السيرفر</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>ذاكرة السيرفر بتزيد مع الوقت (monitor بـ PM2 أو Datadog)</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>الأداء بيتدهور تدريجياً بعد ساعات من التشغيل</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>السيرفر بيوقع أو بيتعمل restart تلقائياً</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>Node.js --inspect يظهر heap size في ارتفاع مستمر</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>دايماً عمل <strong>cleanup</strong> في useEffect — <code style="font-family:var(--mono);font-size:12px">return () => subscription.unsubscribe()</code></div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استخدام <strong>PM2</strong> مع <code style="font-family:var(--mono);font-size:12px">max-memory-restart: 500M</code></div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>تجنب Global State في SSR — كل request لازم يبقى isolated</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Node.js <code style="font-family:var(--mono);font-size:12px">--inspect</code> + Chrome DevTools للـ Memory Profiling</div>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="sub">متى تختار SSR؟</h2>
+    <div class="use-grid">
+      <div class="use-item" style="background:var(--ssr-dim);border:1px solid var(--ssr)30">✓ متجر إلكتروني</div>
+      <div class="use-item" style="background:var(--ssr-dim);border:1px solid var(--ssr)30">✓ موقع إخباري</div>
+      <div class="use-item" style="background:var(--ssr-dim);border:1px solid var(--ssr)30">✓ نتائج بحث</div>
+      <div class="use-item" style="background:var(--ssr-dim);border:1px solid var(--ssr)30">✓ حجوزات وفنادق</div>
+      <div class="use-item" style="background:var(--ssr-dim);border:1px solid var(--ssr)30">✓ Social Profiles</div>
+      <div class="use-item" style="background:var(--ssr-dim);border:1px solid var(--ssr)30">✓ محتوى شخصي + SEO</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- SECTION 3 — SSG                                         -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section class="section" id="ssg">
+  <div class="container">
+
+    <div class="section-header sh-ssg">
+      <div class="sh-icon">🟡</div>
+      <div class="sh-body">
+        <div class="sh-title">القسم التالت: SSG — Static Site Generation</div>
+        <div class="sh-sub">الصفحات الثابتة — الأسرع والأرخص والأفضل للسيو</div>
+      </div>
+    </div>
+
+    <h2 class="sub">ما هو SSG؟</h2>
+    <p class="body">SSG هو أسلوب بيتم فيه بناء الصفحات مرة واحدة بس وقت رفع المشروع (Build Time)، والناتج ملفات HTML ثابتة بتتحفظ على CDN. لما مستخدم يطلب الصفحة، الـ CDN بيرد فوراً من غير أي معالجة على السيرفر.</p>
+
+    <h2 class="sub">مرحلتا عمل SSG</h2>
+
+    <div class="info-box amber mb-md">
+      <strong>المرحلة الأولى: Build Time — بتحصل مرة واحدة فقط</strong>
+    </div>
+    <div class="flow-steps">
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssg-dim);color:var(--ssg);border:2px solid var(--ssg)40">1</div>
+        <div class="flow-label">Source Code</div>
+        <div class="flow-sub">GitHub</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssg-dim);color:var(--ssg);border:2px solid var(--ssg)40">2</div>
+        <div class="flow-label">Build يشتغل</div>
+        <div class="flow-sub">Next.js / Gatsby</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssg-dim);color:var(--ssg);border:2px solid var(--ssg)40">3</div>
+        <div class="flow-label">جلب البيانات</div>
+        <div class="flow-sub">من DB / API</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssg-dim);color:var(--ssg);border:2px solid var(--ssg)40">4</div>
+        <div class="flow-label">بناء كل HTML</div>
+        <div class="flow-sub">لكل صفحة</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssg-dim);color:var(--ssg);border:2px solid var(--ssg)40">5</div>
+        <div class="flow-label">رفع على CDN</div>
+        <div class="flow-sub">Vercel / Netlify</div>
+      </div>
+    </div>
+
+    <div class="info-box green mt-md mb-md">
+      <strong>المرحلة التانية: Runtime — أسرع رد ممكن في أي وقت</strong>
+    </div>
+    <div class="flow-steps">
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">1</div>
+        <div class="flow-label">المستخدم يطلب URL</div>
+        <div class="flow-sub">في أي وقت</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">2</div>
+        <div class="flow-label">CDN يرد فوراً</div>
+        <div class="flow-sub">&lt; 50ms</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:var(--ssr-dim);color:var(--ssr);border:2px solid var(--ssr)40">3</div>
+        <div class="flow-label">HTML كامل</div>
+        <div class="flow-sub">بدون سيرفر</div>
+      </div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-step">
+        <div class="flow-num" style="background:#16a34a20;color:var(--ok);border:2px solid #16a34a40">✓</div>
+        <div class="flow-label">محتوى فوري</div>
+        <div class="flow-sub">SEO ممتاز</div>
+      </div>
+    </div>
+
+    <h2 class="sub">خط الزمن — SSG</h2>
+    <div class="timeline-bar">
+      <div class="tl-seg" style="background:#064e3b;flex:0.5"><span class="tl-label">CDN</span><span class="tl-time">&lt;50ms</span></div>
+      <div class="tl-seg" style="background:#065f46;flex:0.5"><span class="tl-label">HTML ✓</span><span class="tl-time">50ms</span></div>
+      <div class="tl-seg" style="background:#047857;flex:1"><span class="tl-label">Assets</span><span class="tl-time">50–500ms</span></div>
+      <div class="tl-seg" style="background:#059669;flex:1"><span class="tl-label">Hydration</span><span class="tl-time">500ms–1s</span></div>
+      <div class="tl-seg" style="background:#10b981;flex:3"><span class="tl-label">تفاعل كامل ✓✓✓</span><span class="tl-time">1s+</span></div>
+    </div>
+
+    <h2 class="sub">الكود في Next.js</h2>
+    <div class="code-block">
+<span class="c">// pages/blog/[slug].js — SSG مع Next.js</span>
+<span class="k">export async function</span> <span class="n">getStaticPaths</span>() {
+  <span class="k">const</span> posts = <span class="k">await</span> getAllPosts();
+  <span class="k">return</span> {
+    paths: posts.map(p =&gt; ({ params: { slug: p.slug } })),
+    fallback: <span class="v">false</span>,
+  };
+}
+
+<span class="k">export async function</span> <span class="n">getStaticProps</span>({ params }) {
+  <span class="c">// بيشتغل وقت البناء فقط — مش وقت الطلب</span>
+  <span class="k">const</span> post = <span class="k">await</span> getPostBySlug(params.slug);
+  <span class="k">return</span> {
+    props: { post },
+    revalidate: <span class="v">3600</span>, <span class="c">// ISR — تجديد كل ساعة</span>
+  };
+}
+    </div>
+
+    <h2 class="sub">المميزات والعيوب</h2>
+    <div class="pros-cons">
+      <div class="cons-col">
+        <div class="col-head">❌ العيوب</div>
+        <div class="col-item"><span class="icon">✗</span>البيانات مش بتتحدث إلا بعد Build جديد</div>
+        <div class="col-item"><span class="icon">✗</span>مش مناسب لـ Real-time data</div>
+        <div class="col-item"><span class="icon">✗</span>Build وقته بيطول مع كتر الصفحات</div>
+        <div class="col-item"><span class="icon">✗</span>محتوى شخصي (Login) محتاج CSR معاه</div>
+      </div>
+      <div class="pros-col">
+        <div class="col-head">✅ المميزات</div>
+        <div class="col-item"><span class="icon">✓</span>أسرع TTFB ممكن — CDN يرد فوراً</div>
+        <div class="col-item"><span class="icon">✓</span>تكلفة استضافة زهيدة جداً</div>
+        <div class="col-item"><span class="icon">✓</span>لا ضغط على السيرفر — ملفات ثابتة</div>
+        <div class="col-item"><span class="icon">✓</span>SEO ممتاز + Core Web Vitals ممتازة</div>
+        <div class="col-item"><span class="icon">✓</span>Scalable تلقائياً عبر CDN</div>
+      </div>
+    </div>
+
+    <hr class="divider">
+
+    <!-- ISR Box -->
+    <div class="isr-box mt-md">
+      <div class="isr-icon">⚡</div>
+      <div>
+        <div class="isr-title">ISR — Incremental Static Regeneration</div>
+        <div class="isr-desc">
+          ISR هو الحل الذهبي اللي بيجمع بين مميزات SSG وSSR. الصفحة بتتبنى كـ Static، لكن بعد مدة زمنية بتحددها (مثلاً 60 ثانية)، أول مستخدم يطلبها بعد المدة دي بيستقبل الـ cached version والسيرفر بيعيد بناء نسخة محدّثة في الخلفية. الزائر التاني بيشوف النسخة الجديدة.<br><br>
+          ببساطة: <strong style="color:var(--ssg)">سرعة SSG + تحديث دوري للمحتوى.</strong>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="sub mt-lg">المشاكل الشائعة في SSG</h2>
+
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">📅</span>
+        <span>المشكلة الأولى: Stale Content — محتوى قديم</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>المستخدم بيشوف بيانات قديمة رغم تحديثها في قاعدة البيانات</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>منتجات منتهية من المخزون لسه ظاهرة للبيع</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>أسعار متغيرة مش بتظهر على الموقع</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>آخر Build Date قديم (شوف في Console أو response headers)</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>ISR</strong>: أضف <code style="font-family:var(--mono);font-size:12px">revalidate: 60</code> في getStaticProps</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>On-demand Revalidation</strong>: trigger rebuild لما يتعدل المحتوى</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Webhook من CMS للـ deployment platform عشان يعمل Build تلقائي</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>لبيانات متغيرة جداً انتقل لـ <strong>SSR + Cache</strong> بدلاً من SSG</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">⏳</span>
+        <span>المشكلة التانية: Build وقته طويل جداً</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>Build logs تظهر 1000+ صفحة بتاخد 30+ دقيقة</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>CI/CD Pipeline بيستنى كتير قبل الـ Deployment</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>التكلفة في Vercel / Netlify بترتفع بسبب Build minutes</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استخدام ISR بدل بناء كل الصفحات — <code style="font-family:var(--mono);font-size:12px">fallback: true</code></div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>Incremental Builds</strong> في Next.js 13+ — بيبني الصفحات المتغيرة بس</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Parallelize البناء — بناء chunks في نفس الوقت</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>Cache</strong> نتيجة الـ API calls في وقت البناء</div>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="sub">متى تختار SSG؟</h2>
+    <div class="use-grid">
+      <div class="use-item" style="background:var(--ssg-dim);border:1px solid var(--ssg)30">✓ مدونة / Blog</div>
+      <div class="use-item" style="background:var(--ssg-dim);border:1px solid var(--ssg)30">✓ Landing Pages</div>
+      <div class="use-item" style="background:var(--ssg-dim);border:1px solid var(--ssg)30">✓ توثيق / Docs</div>
+      <div class="use-item" style="background:var(--ssg-dim);border:1px solid var(--ssg)30">✓ موقع شركة</div>
+      <div class="use-item" style="background:var(--ssg-dim);border:1px solid var(--ssg)30">✓ Portfolio</div>
+      <div class="use-item" style="background:var(--ssg-dim);border:1px solid var(--ssg)30">✓ موقع تسويقي</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- SECTION 4 — PAGINATION                                  -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section class="section" id="pagination">
+  <div class="container">
+
+    <div class="section-header sh-pag">
+      <div class="sh-icon">🟣</div>
+      <div class="sh-body">
+        <div class="sh-title">القسم الرابع: Pagination — التصفح بالصفحات</div>
+        <div class="sh-sub">الأنواع الثلاثة — المشاكل الشائعة — وكيف تختار الأنسب</div>
+      </div>
+    </div>
+
+    <h2 class="sub">ما هو Pagination ولماذا ضروري؟</h2>
+    <p class="body">Pagination هو أسلوب لتقسيم كميات كبيرة من البيانات على دُفعات بدل ما نجيبها كلها مرة واحدة. لو عندك 100,000 منتج أو مقال، جلبهم كلهم في طلب واحد سيكسر السيرفر وسيبطّئ الصفحة بشكل مرعب.</p>
+
+    <hr class="divider">
+
+    <!-- Type 1: Classic -->
+    <div class="pag-type-card">
+      <div class="ptc-header" style="background:var(--pag-dim);border-bottom:1px solid var(--border)">
+        <span style="background:var(--pag);color:#fff;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;flex-shrink:0">1</span>
+        <span style="color:var(--pag)">Classic Pagination — أرقام الصفحات (Offset-Based)</span>
+      </div>
+      <div class="ptc-body">
+        <p class="desc">هو الطريقة التقليدية المعتمدة على أرقام الصفحات. SQL بيستخدم LIMIT و OFFSET. الـ URL بيبقى شكله <code style="font-family:var(--mono);font-size:12px">?page=5</code> وده بيخليه قابل للمشاركة والـ bookmark.</p>
+
+        <div class="code-block">
+<span class="c">-- Classic Pagination في SQL</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> products
+<span class="k">ORDER BY</span> created_at <span class="k">DESC</span>
+<span class="k">LIMIT</span> <span class="v">20</span> <span class="k">OFFSET</span> <span class="v">80</span>;  <span class="c">-- صفحة 5 (20 × 4 = 80)</span>
+
+<span class="c">-- في Next.js API Route</span>
+<span class="k">const</span> page = parseInt(req.query.page) || <span class="v">1</span>;
+<span class="k">const</span> limit = <span class="v">20</span>;
+<span class="k">const</span> offset = (page - <span class="v">1</span>) * limit;
+        </div>
+
+        <div class="pros-cons">
+          <div class="cons-col">
+            <div class="col-head">❌ العيوب</div>
+            <div class="col-item"><span class="icon">✗</span>بطيء جداً على جداول كبيرة — OFFSET بيسكان كل السطور</div>
+            <div class="col-item"><span class="icon">✗</span>مشكلة Data Drift عند الحذف أو الإضافة</div>
+            <div class="col-item"><span class="icon">✗</span>صفحة 500 = قاعدة البيانات تسكان 9,980 سطر</div>
+          </div>
+          <div class="pros-col">
+            <div class="col-head">✅ المميزات</div>
+            <div class="col-item"><span class="icon">✓</span>سهل التطبيق والفهم</div>
+            <div class="col-item"><span class="icon">✓</span>المستخدم يقدر يروح لأي صفحة مباشرة</div>
+            <div class="col-item"><span class="icon">✓</span>URL قابل للمشاركة: ?page=5</div>
+            <div class="col-item"><span class="icon">✓</span>SEO ممتاز مع rel=next / rel=prev</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Type 2: Cursor -->
+    <div class="pag-type-card">
+      <div class="ptc-header" style="background:var(--pag-dim);border-bottom:1px solid var(--border)">
+        <span style="background:var(--pag);color:#fff;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;flex-shrink:0">2</span>
+        <span style="color:var(--pag)">Cursor-Based Pagination — مؤشر الموضع</span>
+      </div>
+      <div class="ptc-body">
+        <p class="desc">بدل OFFSET، السيرفر بيرجع cursor (مؤشر) بيحدد موضعك في القاعدة. الـ cursor ده بيكون عادةً ID أو timestamp آخر عنصر في الصفحة. ده بيحل مشكلة الأداء على الجداول الكبيرة ومشكلة Data Drift تماماً.</p>
+
+        <div class="code-block">
+<span class="c">-- Cursor-Based في SQL</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> products
+<span class="k">WHERE</span> id &lt; :cursor_id   <span class="c">-- بدل OFFSET</span>
+<span class="k">ORDER BY</span> id <span class="k">DESC</span>
+<span class="k">LIMIT</span> <span class="v">20</span>;
+
+<span class="c">// API Response — بيرجع cursor الجديد</span>
+{
+  data: [...products],
+  nextCursor: <span class="s">"eyJpZCI6MTIzNH0"</span>,  <span class="c">// Base64 encoded</span>
+  hasMore: <span class="v">true</span>
+}
+
+<span class="c">// الطلب التاني</span>
+GET /api/products?cursor=eyJpZCI6MTIzNH0&limit=20
+        </div>
+
+        <div class="pros-cons">
+          <div class="cons-col">
+            <div class="col-head">❌ العيوب</div>
+            <div class="col-item"><span class="icon">✗</span>المستخدم مش يقدر يروح لصفحة محددة مباشرة</div>
+            <div class="col-item"><span class="icon">✗</span>URL مش قابل للمشاركة بسهولة</div>
+            <div class="col-item"><span class="icon">✗</span>أصعب في التطبيق من الـ Classic</div>
+          </div>
+          <div class="pros-col">
+            <div class="col-head">✅ المميزات</div>
+            <div class="col-item"><span class="icon">✓</span>سريع جداً حتى مع ملايين السجلات</div>
+            <div class="col-item"><span class="icon">✓</span>ثابت حتى لو البيانات بتتغير</div>
+            <div class="col-item"><span class="icon">✓</span>مثالي للـ Real-time feeds</div>
+            <div class="col-item"><span class="icon">✓</span>لا يوجد Data Drift</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Type 3: Infinite Scroll -->
+    <div class="pag-type-card">
+      <div class="ptc-header" style="background:var(--pag-dim);border-bottom:1px solid var(--border)">
+        <span style="background:var(--pag);color:#fff;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;flex-shrink:0">3</span>
+        <span style="color:var(--pag)">Infinite Scroll — التحميل التلقائي</span>
+      </div>
+      <div class="ptc-body">
+        <p class="desc">Infinite Scroll مش نوع مختلف من حيث Backend، لكن هو طريقة عرض للـ Cursor-Based Pagination. لما المستخدم يوصل لآخر الصفحة، الـ IntersectionObserver بيلاحظ ده ويطلب الـ batch الجديدة تلقائياً ويضيفها على القايمة.</p>
+
+        <div class="code-block">
+<span class="c">// Infinite Scroll بـ IntersectionObserver</span>
+<span class="k">const</span> observer = <span class="k">new</span> <span class="n">IntersectionObserver</span>((entries) => {
+  <span class="k">if</span> (entries[<span class="v">0</span>].isIntersecting && hasMore) {
+    loadMoreData(nextCursor);  <span class="c">// جيب البيانات التالية</span>
+  }
+});
+
+<span class="c">// راقب آخر عنصر في القايمة</span>
+observer.observe(lastItemRef.current);
+
+<span class="c">// في React:</span>
+<span class="k">const</span> { data, fetchNextPage } = useInfiniteQuery({
+  queryKey: [<span class="s">'products'</span>],
+  queryFn: ({ pageParam }) => fetchProducts(pageParam),
+  getNextPageParam: (lastPage) => lastPage.nextCursor,
+});
+        </div>
+
+        <div class="pros-cons">
+          <div class="cons-col">
+            <div class="col-head">❌ العيوب</div>
+            <div class="col-item"><span class="icon">✗</span>المستخدم بيضيع مكانه في القايمة</div>
+            <div class="col-item"><span class="icon">✗</span>Footer مش بيتوصله</div>
+            <div class="col-item"><span class="icon">✗</span>مش قابل للـ Bookmark</div>
+            <div class="col-item"><span class="icon">✗</span>أداء يضعف لو DOM items كتير جداً</div>
+          </div>
+          <div class="pros-col">
+            <div class="col-head">✅ المميزات</div>
+            <div class="col-item"><span class="icon">✓</span>تجربة مستخدم سلسة جداً</div>
+            <div class="col-item"><span class="icon">✓</span>مناسب للـ Mobile</div>
+            <div class="col-item"><span class="icon">✓</span>Engagement أعلى</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <hr class="divider">
+    <h2 class="sub">المشاكل الشائعة في Pagination</h2>
+
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">🐢</span>
+        <span>المشكلة الأولى: OFFSET بطيء على البيانات الكبيرة</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>الصفحات الأولى سريعة لكن الأخيرة بطيئة</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>DB logs تظهر Query Duration بيزيد مع رقم الصفحة</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>EXPLAIN ANALYZE يظهر Seq Scan بدل Index Scan</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>صفحة 500+ بتاخد ثواني للرد</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>Keyset Pagination</strong>: <code style="font-family:var(--mono);font-size:12px">WHERE id > :last_id</code> بدل OFFSET</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Index على الـ column اللي بتـ ORDER BY عليه</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Cache النتائج الأكتر طلباً بـ <strong>Redis</strong></div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>تحويل لـ Cursor-Based بالكامل للجداول الكبيرة</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">🔄</span>
+        <span>المشكلة التانية: Data Drift — بيانات بتتغير أثناء التصفح</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>نفس العنصر بيظهر في صفحتين مختلفتين</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>الصفحة فيها فراغ (عنصر اتحذف)</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>ترتيب النتائج بيتغير بين الطلبات</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>User reports إن محتوى اختفى أو تكرر</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>انتقل لـ <strong>Cursor-Based Pagination</strong> — بيحل المشكلة تلقائياً</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>استخدام <strong>Stable Sort</strong>: دايماً ORDER BY id (Unique)</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Snapshot-based pagination: قفّل النتائج في Timestamp</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Cache نتائج الـ Session لكل مستخدم</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="problem-block">
+      <div class="pb-header">
+        <span style="font-size:18px">⚡</span>
+        <span>المشكلة التالتة: N+1 Query Problem</span>
+      </div>
+      <div class="pb-body">
+        <div class="pb-detect">
+          <div class="pb-detect-title">🔍 طريقة الاكتشاف</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>20 منتج في الصفحة → 21 query للـ DB بدل query واحدة</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>DB logs فيها queries كتير متشابهة في ثانية واحدة</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>Laravel Debugbar أو Rails Bullet بيكشفها</div>
+          <div class="pb-li"><span style="color:var(--warn)">▸</span>Response time عالي رغم قلة البيانات</div>
+        </div>
+        <div class="pb-fix">
+          <div class="pb-fix-title">✅ طريقة الحل</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span><strong>JOIN</strong> في query واحدة بدل queries منفصلة</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Prisma: <code style="font-family:var(--mono);font-size:12px">include: {'{'} category: true {'}'}</code></div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>GraphQL: <strong>DataLoader</strong> Pattern للـ Batch Loading</div>
+          <div class="pb-li"><span style="color:var(--ok)">▸</span>Eager Loading بدل Lazy Loading للبيانات المرتبطة</div>
+        </div>
+      </div>
+    </div>
+
+    <h2 class="sub">مقارنة أنواع Pagination</h2>
+    <div class="compare-wrap">
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>الخاصية</th>
+            <th style="color:var(--pag)">Classic (Offset)</th>
+            <th style="color:var(--pag)">Cursor-Based</th>
+            <th style="color:var(--pag)">Infinite Scroll</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>الأداء على بيانات كبيرة</td>
+            <td><span class="tag tag-bad">✗ يبطأ</span></td>
+            <td><span class="tag tag-ok">✓ ثابت</span></td>
+            <td><span class="tag tag-ok">✓ ثابت</span></td>
+          </tr>
+          <tr>
+            <td>الانتقال لصفحة محددة</td>
+            <td><span class="tag tag-ok">✓ ممكن</span></td>
+            <td><span class="tag tag-bad">✗ صعب</span></td>
+            <td><span class="tag tag-bad">✗ مستحيل</span></td>
+          </tr>
+          <tr>
+            <td>SEO للصفحات</td>
+            <td><span class="tag tag-ok">✓ ممتاز</span></td>
+            <td><span class="tag tag-mid">متوسط</span></td>
+            <td><span class="tag tag-bad">✗ ضعيف</span></td>
+          </tr>
+          <tr>
+            <td>URL قابل للمشاركة</td>
+            <td><span class="tag tag-ok">✓ نعم</span></td>
+            <td><span class="tag tag-mid">صعب</span></td>
+            <td><span class="tag tag-bad">✗ لا</span></td>
+          </tr>
+          <tr>
+            <td>استقرار مع تغيير البيانات</td>
+            <td><span class="tag tag-bad">✗ غير مستقر</span></td>
+            <td><span class="tag tag-ok">✓ مستقر</span></td>
+            <td><span class="tag tag-ok">✓ مستقر</span></td>
+          </tr>
+          <tr>
+            <td>تجربة Mobile</td>
+            <td><span class="tag tag-mid">متوسط</span></td>
+            <td><span class="tag tag-mid">متوسط</span></td>
+            <td><span class="tag tag-ok">✓ ممتاز</span></td>
+          </tr>
+          <tr>
+            <td>سهولة التطبيق</td>
+            <td><span class="tag tag-ok">✓ سهل</span></td>
+            <td><span class="tag tag-mid">متوسط</span></td>
+            <td><span class="tag tag-mid">متوسط</span></td>
+          </tr>
+          <tr>
+            <td>أفضل استخدام</td>
+            <td>متاجر / مدونات</td>
+            <td>Twitter / API</td>
+            <td>Pinterest / TikTok</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════ -->
+<!-- SECTION 5 — DECISION GUIDE                              -->
+<!-- ════════════════════════════════════════════════════════ -->
+<section class="section" id="decision">
+  <div class="container">
+
+    <div class="section-header sh-dark">
+      <div class="sh-icon">🧭</div>
+      <div class="sh-body">
+        <div class="sh-title" style="color:var(--text)">دليل الاختيار — الجدول المرجعي النهائي</div>
+        <div class="sh-sub" style="color:var(--text-2)">اختار الطريقة المناسبة لمشروعك بناءً على نوعه</div>
+      </div>
+    </div>
+
+    <div class="compare-wrap">
+      <table class="decision-table">
+        <thead>
+          <tr>
+            <th>نوع المشروع</th>
+            <th>Rendering</th>
+            <th>Pagination</th>
+            <th>Framework المقترح</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>🛒 متجر إلكتروني</td>
+            <td><span class="tag tag-ok">SSR + ISR</span></td>
+            <td>Classic + Filter</td>
+            <td>Next.js</td>
+          </tr>
+          <tr>
+            <td>✍️ مدونة / Blog</td>
+            <td><span class="tag" style="background:var(--ssg-dim);color:var(--ssg);border:1px solid var(--ssg)40">SSG + ISR</span></td>
+            <td>Classic</td>
+            <td>Next.js / Gatsby</td>
+          </tr>
+          <tr>
+            <td>📊 SaaS Dashboard</td>
+            <td><span class="tag" style="background:var(--csr-dim);color:var(--csr);border:1px solid var(--csr)40">CSR</span></td>
+            <td>Cursor-Based</td>
+            <td>React + Vite</td>
+          </tr>
+          <tr>
+            <td>📰 موقع إخباري</td>
+            <td><span class="tag tag-ok">SSR</span></td>
+            <td>Classic</td>
+            <td>Next.js / Nuxt.js</td>
+          </tr>
+          <tr>
+            <td>🏠 Landing Page</td>
+            <td><span class="tag" style="background:var(--ssg-dim);color:var(--ssg);border:1px solid var(--ssg)40">SSG</span></td>
+            <td>لا حاجة</td>
+            <td>Next.js / Astro</td>
+          </tr>
+          <tr>
+            <td>💬 Social Feed</td>
+            <td><span class="tag tag-ok">SSR/CSR</span></td>
+            <td>Infinite + Cursor</td>
+            <td>Next.js</td>
+          </tr>
+          <tr>
+            <td>⚙️ Admin Panel</td>
+            <td><span class="tag" style="background:var(--csr-dim);color:var(--csr);border:1px solid var(--csr)40">CSR</span></td>
+            <td>Classic</td>
+            <td>React + Tanstack</td>
+          </tr>
+          <tr>
+            <td>📚 Documentation</td>
+            <td><span class="tag" style="background:var(--ssg-dim);color:var(--ssg);border:1px solid var(--ssg)40">SSG</span></td>
+            <td>لا حاجة</td>
+            <td>Docusaurus / Astro</td>
+          </tr>
+          <tr>
+            <td>🏨 حجوزات / Hotels</td>
+            <td><span class="tag tag-ok">SSR</span></td>
+            <td>Classic + Filter</td>
+            <td>Next.js</td>
+          </tr>
+          <tr>
+            <td>📱 موقع أخبار عربي</td>
+            <td><span class="tag tag-ok">SSR + ISR</span></td>
+            <td>Classic</td>
+            <td>Next.js / Nuxt.js</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="sub mt-lg">ملخص نهائي — الخلاصة</h2>
+    <div class="summary-grid">
+      <div class="sum-card c">
+        <div class="sc-type">CSR</div>
+        <div class="sc-name">Client-Side</div>
+        <div class="sc-best">
+          <strong>الأفضل لـ:</strong>
+          Dashboard, SaaS, Apps بعد Login
+        </div>
+      </div>
+      <div class="sum-card s">
+        <div class="sc-type">SSR</div>
+        <div class="sc-name">Server-Side</div>
+        <div class="sc-best">
+          <strong>الأفضل لـ:</strong>
+          متاجر, أخبار, بيانات ديناميكية
+        </div>
+      </div>
+      <div class="sum-card g">
+        <div class="sc-type">SSG</div>
+        <div class="sc-name">Static Generation</div>
+        <div class="sc-best">
+          <strong>الأفضل لـ:</strong>
+          Blogs, Docs, Landing Pages
+        </div>
+      </div>
+      <div class="sum-card p">
+        <div class="sc-type">PAG</div>
+        <div class="sc-name">Pagination</div>
+        <div class="sc-best">
+          <strong>Classic:</strong> متاجر وبحث<br>
+          <strong>Cursor:</strong> Feeds وAPI
+        </div>
+      </div>
+    </div>
+
+    <div class="info-box green mt-md">
+      <strong>💡 القاعدة الذهبية:</strong> معظم المشاريع الحديثة بتستخدم Hybrid — <strong>SSG</strong> للصفحات الثابتة + <strong>SSR</strong> للديناميكية + <strong>CSR</strong> للشخصية. Next.js بيسمحلك تعمل ده في نفس المشروع بسهولة.
+    </div>
+
+  </div>
+</section>
+
+<!-- FOOTER ────────────────────────────────────────────────── -->
+<footer class="footer">
+  <div class="container">
+    <p style="font-size:22px;margin-bottom:12px">🚀</p>
+    <p>دليل CSR · SSR · SSG · Pagination</p>
+    <p>مبني على أحدث معايير تطوير الويب 2024–2025</p>
+  </div>
+</footer>
+
+</body>
+</html>
